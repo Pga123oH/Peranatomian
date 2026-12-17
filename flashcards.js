@@ -1,25 +1,22 @@
-/* Mode kartu untuk bagian Struktur.
-   Kartu dibuat dari struktur yang sama dengan daftar, mengikuti pencarian dan filter yang sedang aktif,
-   dan memakai centang "dikuasai" yang sama. Tipe kartu lain ada di CARD_TYPES; baca project.md. */
+/* Mode kartu Anki dengan 4 pilihan (Lagi / Sulit / Baik / Mudah),
+   antrean spaced repetition, serta dukungan kartu teks dan oklusi gambar. */
 (function () {
   const section = $("#struktur");
-  const listView = $("#view-list");
-  const deckView = $("#view-deck");
   const stage = $("#card-stage");
   const cardEl = $("#fcard");
   const actions = $("#deck-actions");
   const countEl = $("#deck-count");
+  const ankiCountsEl = $("#anki-counts");
   const bar = $(".deck-bar");
   const prevBtn = $("#deck-prev");
   const nextBtn = $("#deck-next");
   const shuffleBtn = $("#deck-shuffle");
   const emptyEl = $("#deck-empty");
-  const sourceWrap = $("#deck-source");
   const modeSwitch = $("#deck-mode");
+  const studySwitch = $("#study-mode");
   const scopeBtn = $("#deck-occ-scope");
   const topicsEl = $("#deck-topics");
 
-  const ICON_CHECK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
   const ICON_EXPAND = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
   const ICON_CLOSE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -174,12 +171,7 @@
     }, { passive: false });
   }
 
-  /* ---------- tipe kartu ----------
-     Satu tipe = dua fungsi yang mengembalikan HTML: front(card) untuk sisi pertanyaan dan
-     back(card) untuk jawaban. Fungsi mount(root, card, revealed) bersifat opsional dan dipanggil
-     setelah kartu digambar, untuk menyambung perilaku (mis. membuka area yang ditutup).
-     Isi kartu: { id, type, group, name, status, text, slide, time, extra }.
-     "extra" adalah elemen ke-6 pada baris struktur di data/sesiN.js, bila ada. */
+  /* ---------- tipe kartu ---------- */
   const CARD_TYPES = {
     basic: {
       front: c => `<h3 class="fcard-q">${esc(c.name)}</h3>`,
@@ -249,21 +241,29 @@
         root._toggleOthers = () => { if (isRevealed && others.length) setOthers(!othersOpen); };
       }
     }
-    // SLOT: isian kosong (type: "cloze") dikerjakan terpisah, belum ada.
   };
 
   /* ---------- keadaan ---------- */
-  let view = "kartu";
-  let deckMode = "teks";    // "teks" | "gambar"
-  let occAll = false;       // false = hanya mentioned: true; true = semua label (kecuali table)
+  let deckMode = "teks";      // "teks" | "gambar"
+  let studyMode = "anki";     // "anki" | "cram"
+  let occAll = false;         // false = hanya mentioned: true; true = semua label (kecuali table)
   let topicFilter = "semua";
   let lastSessionId = null;
-  let pool = [];            // kartu yang sedang dipelajari, urutan asli
-  let deck = [];            // pool dalam urutan yang dipakai (acak atau asli)
-  let i = 0;                // kartu yang sedang tampil; i === deck.length berarti dek selesai
+
+  let pool = [];              // semua kartu yang cocok filter
+  let deck = [];              // urutan aktif (untuk mode cram, atau antrean Anki yang sedang jatuh tempo)
+  let i = 0;                  // indeks saat ini di deck
+  let historyStack = [];      // kartu sebelumnya di mode Anki (agar tombol Mundur tetap berfungsi)
+  let currentCard = null;
+  let cardShownAt = Date.now();
   let revealed = false;
   let shuffled = false;
-  let run = { kuasai: 0, ragu: [] };
+  let run = { total: 0, again: 0, hard: 0, good: 0, easy: 0 };
+
+  function getCardProgress(c) {
+    if (!c || !S || !window.Tracker) return window.SRS.createEmpty();
+    return window.SRS.normalize(window.Tracker.getProgress(S.id, c.id));
+  }
 
   function sessionOcclusion() {
     return (window.OCCLUSION && S && window.OCCLUSION[S.id]) || [];
@@ -303,9 +303,10 @@
       topicFilter = "semua";
     }
     const hasOcc = sessionOcclusion().length > 0;
-    sourceWrap.hidden = !hasOcc;
+    modeSwitch.hidden = !hasOcc;
     if (!hasOcc && deckMode === "gambar") deckMode = "teks";
     modeSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === deckMode));
+    studySwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.study === studyMode));
     scopeBtn.hidden = !hasOcc || deckMode !== "gambar";
     scopeBtn.setAttribute("aria-pressed", occAll);
   }
@@ -351,7 +352,7 @@
           if (isPerm) return;
           if (!occAll && !m.mentioned) return;
           const id = `occ|${sIdx}|${mIdx}`;
-          if (filter === "sisa" && done.has(id)) return;
+          if (filter === "sisa" && isCardMastered(id)) return;
           if (q && !norm((m.label || "") + " " + (sl.title || "") + " " + topic.label).includes(q)) return;
           allCards.push({
             id,
@@ -374,9 +375,17 @@
         if (!matches(g, item)) return;
         const [name, status, text, slide, time, extra] = item;
         allCards.push({
-          id: g.id + "|" + name, type: (extra && extra.type) || "basic",
-          topicId: g.id, topicLabel: g.t,
-          group: g.t, name, status, text, slide, time, extra: extra || null
+          id: g.id + "|" + name,
+          type: (extra && extra.type) || "basic",
+          topicId: g.id,
+          topicLabel: g.t,
+          group: g.t,
+          name,
+          status,
+          text,
+          slide,
+          time,
+          extra: extra || null
         });
       }));
     }
@@ -392,13 +401,99 @@
     return list;
   }
 
+  /* ---------- antrean Anki ---------- */
+  function buildAnkiQueue(list, nowMs = Date.now()) {
+    const learnDue = [];
+    const learnSoon = [];
+    const revDue = [];
+    const newCards = [];
+    let nextDueMs = Infinity;
+
+    for (const c of list) {
+      const p = getCardProgress(c);
+      if (p.state === "new") {
+        newCards.push(c);
+      } else if (window.SRS.isLearning(p)) {
+        const due = window.SRS.dueTimeMs(p);
+        if (due <= nowMs) learnDue.push({ c, due });
+        else if (due <= nowMs + window.SRS.LEARN_AHEAD_MS) learnSoon.push({ c, due });
+        if (due > nowMs && due < nextDueMs) nextDueMs = due;
+      } else {
+        const due = window.SRS.dueTimeMs(p);
+        if (due <= nowMs) revDue.push({ c, due });
+        else if (due < nextDueMs) nextDueMs = due;
+      }
+    }
+
+    learnDue.sort((a, b) => a.due - b.due);
+    learnSoon.sort((a, b) => a.due - b.due);
+    revDue.sort((a, b) => a.due - b.due);
+
+    let orderedRev = revDue.map(x => x.c);
+    let orderedNew = newCards.slice();
+    if (shuffled) {
+      orderedRev = shuffle(orderedRev);
+      orderedNew = shuffle(orderedNew);
+    }
+
+    const queue = [
+      ...learnDue.map(x => x.c),
+      ...orderedRev,
+      ...orderedNew,
+      ...learnSoon.map(x => x.c)
+    ];
+
+    return {
+      queue,
+      counts: {
+        baru: newCards.length,
+        belajar: learnDue.length + learnSoon.length,
+        ulang: revDue.length
+      },
+      nextDueMs: Number.isFinite(nextDueMs) ? nextDueMs : null
+    };
+  }
+
+  let lastAnkiMeta = { counts: { baru: 0, belajar: 0, ulang: 0 }, nextDueMs: null };
+
+  function rebuildQueue({ resetRun = false, keepCurrent = false, dir = 0, exit = "left", enter = false } = {}) {
+    if (resetRun) {
+      run = { total: 0, again: 0, hard: 0, good: 0, easy: 0 };
+      historyStack = [];
+    }
+    const prevCardId = keepCurrent && currentCard ? currentCard.id : null;
+
+    if (studyMode === "anki") {
+      const res = buildAnkiQueue(pool);
+      lastAnkiMeta = res;
+      deck = res.queue;
+      if (prevCardId) {
+        const idx = deck.findIndex(c => c.id === prevCardId);
+        i = idx >= 0 ? idx : 0;
+      } else {
+        i = 0;
+      }
+      currentCard = deck[i] || null;
+    } else {
+      lastAnkiMeta = buildAnkiQueue(pool);
+      deck = shuffled ? shuffle(pool.slice()) : pool.slice();
+      if (prevCardId) {
+        const idx = deck.findIndex(c => c.id === prevCardId);
+        i = idx >= 0 ? idx : 0;
+      } else {
+        i = 0;
+      }
+      currentCard = deck[i] || null;
+    }
+
+    revealed = false;
+    cardShownAt = Date.now();
+    paint({ enter, dir, exit });
+  }
+
   function start(list) {
     pool = list;
-    deck = shuffled ? shuffle(list.slice()) : list.slice();
-    i = 0;
-    revealed = false;
-    run = { kuasai: 0, ragu: [] };
-    paint({ enter: true });
+    rebuildQueue({ resetRun: true, enter: true });
   }
 
   /* ---------- menggambar ---------- */
@@ -406,6 +501,15 @@
     if (!c.slide && !c.time) return "";
     if (!c.time) return `<div class="meta"><span>${slideTxt(c.slide)}</span></div>`;
     return meta(c.slide, c.time);
+  }
+
+  function srsBadgeHTML(c) {
+    const p = getCardProgress(c);
+    if (p.state === "new") return `<span class="srs-pill srs-new">Baru</span>`;
+    if (p.state === "learning") return `<span class="srs-pill srs-learn">Belajar</span>`;
+    if (p.state === "relearning") return `<span class="srs-pill srs-relearn">Ulangi</span>`;
+    const ivl = window.SRS.formatDuration(Math.max(1, p.interval_days) * 24 * 60 * 60 * 1000);
+    return `<span class="srs-pill srs-review">Ulang · ${esc(ivl)}</span>`;
   }
 
   function cardHTML(c) {
@@ -417,7 +521,7 @@
       <div class="fcard-top">
         <span class="fcard-group">${esc(c.group)}</span>
         <span class="fcard-flags">
-          ${done.has(c.id) ? `<span class="fcard-done">${ICON_CHECK}Dikuasai</span>` : ""}
+          ${srsBadgeHTML(c)}
           <span class="pill ${c.status}">${pillLabel}</span>
         </span>
       </div>
@@ -425,38 +529,57 @@
       <div class="fcard-back"${revealed ? "" : " hidden"}>${T.back(c)}${cardMeta(c)}</div>`;
   }
 
+  function ratingButtonsHTML(c) {
+    const p = getCardProgress(c);
+    const opts = window.SRS.previewRatings(p);
+    return opts.map(o => `
+      <button type="button" class="btn rate rate-${o.key}" data-rate="${o.value}">
+        <span class="rate-top"><span class="rate-key">${o.shortcut}</span><b>${o.label}</b></span>
+        <span class="rate-hint">${esc(o.hint)}</span>
+      </button>`).join("");
+  }
+
   function doneHTML() {
-    const n = deck.length;
+    const isAnkiDone = studyMode === "anki" && pool.length > 0;
+    let subtitle = "Semua kartu dalam daftar ini selesai dipelajari.";
+    if (isAnkiDone) {
+      if (lastAnkiMeta.nextDueMs) {
+        const waitMs = Math.max(0, lastAnkiMeta.nextDueMs - Date.now());
+        subtitle = `Semua kartu jatuh tempo sudah selesai. Kartu berikutnya siap dalam ${window.SRS.formatDuration(waitMs)}.`;
+      } else {
+        subtitle = "Semua kartu jatuh tempo untuk sesi ini sudah selesai.";
+      }
+    }
     return `
       <div class="deck-done">
-        <h3>Dek selesai</h3>
-        <p>${deckMode === "gambar" ? "Progres kartu gambar tersimpan di perangkatmu" : "Jawabanmu sudah masuk ke centang di daftar"}</p>
-        <div class="figures">
-          <div class="figure"><b>${n}</b><span>Kartu</span></div>
-          <div class="figure"><b>${run.kuasai}</b><span>Dikuasai</span></div>
-          <div class="figure"><b>${run.ragu.length}</b><span>Masih ragu</span></div>
+        <h3>${isAnkiDone ? "Jadwal hari ini selesai" : "Dek selesai"}</h3>
+        <p>${esc(subtitle)}</p>
+        <div class="figures figures-4">
+          <div class="figure is-again"><b>${run.again}</b><span>Lagi</span></div>
+          <div class="figure is-hard"><b>${run.hard}</b><span>Sulit</span></div>
+          <div class="figure is-good"><b>${run.good}</b><span>Baik</span></div>
+          <div class="figure is-easy"><b>${run.easy}</b><span>Mudah</span></div>
         </div>
       </div>`;
   }
 
-  function actionsHTML(finished) {
+  function actionsHTML(finished, c) {
     if (finished) {
+      if (studyMode === "anki") {
+        return `<button type="button" class="btn primary" data-act="cram">Latihan bebas (semua ${pool.length} kartu)</button>`;
+      }
       return `<button type="button" class="btn primary" data-act="again">Ulangi dari awal</button>` +
-        (run.ragu.length ? `<button type="button" class="btn" data-act="again-ragu">Ulangi yang masih ragu</button>` : "");
+        `<button type="button" class="btn" data-act="to-anki">Kembali ke jadwal Anki</button>`;
     }
     return revealed
-      ? `<button type="button" class="btn" data-act="ragu">Masih ragu</button><button type="button" class="btn primary" data-act="kuasai">Sudah kuasai</button>`
+      ? ratingButtonsHTML(c)
       : `<button type="button" class="btn primary" data-act="show">Tampilkan jawaban</button>`;
   }
 
-  /* ---------- gerak antarkartu ----------
-     Sudah kuasai: kartu lama bergeser ke kanan. Masih ragu dan tombol maju: ke kiri.
-     Kartu berikutnya lalu naik dari tumpukan.
-     Mundur: kartu sekarang turun ke tumpukan, kartu sebelumnya masuk lagi dari kiri.
-     Hanya transform dan opacity (dikerjakan GPU), satu salinan kartu yang langsung dibuang. */
+  /* ---------- gerak antarkartu ---------- */
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const EASE = "cubic-bezier(.22, 1, .36, 1)";       // --ease: umpan balik kecil
-  const EASE_IN_OUT = "cubic-bezier(.45, 0, .2, 1)"; // --ease-in-out: kartu yang berpindah
+  const EASE = "cubic-bezier(.22, 1, .36, 1)";
+  const EASE_IN_OUT = "cubic-bezier(.45, 0, .2, 1)";
   const SINK = "translateY(12px) scale(.97)";
   const SLIDE = { left: "translateX(-56px)", right: "translateX(56px)" };
   let ghost = null;
@@ -490,7 +613,6 @@
     );
   }
 
-  // Penutup gambar digambar ulang sudah terbuka; mulai lagi dari tertutup supaya transisinya terlihat.
   function fadeTargetMask(root) {
     const m = root && root.querySelector(".occ-mask.target.revealed");
     if (!m || reduceMotion.matches) return;
@@ -499,21 +621,42 @@
     m.classList.add("revealed");
   }
 
+  function renderAnkiCounters() {
+    const { baru, belajar, ulang } = lastAnkiMeta.counts;
+    ankiCountsEl.innerHTML = `
+      <span class="ac is-new" title="Kartu baru"><b>${baru}</b> baru</span>
+      <span class="ac is-learn" title="Sedang dipelajari"><b>${belajar}</b> belajar</span>
+      <span class="ac is-rev" title="Siap diulang"><b>${ulang}</b> ulang</span>`;
+  }
+
   function paint({ enter = false, reveal = false, dir = 0, exit = "left" } = {}) {
+    const noMatches = pool.length === 0;
     const n = deck.length;
-    const finished = n > 0 && i >= n;
-    const empty = n === 0;
-    emptyEl.hidden = !empty;
-    bar.hidden = empty;
-    stage.hidden = empty;
-    actions.hidden = empty;
-    if (empty) return;
+    const finished = !noMatches && (n === 0 || i >= n);
+    const c = !finished && !noMatches ? deck[i] : null;
+    currentCard = c;
+
+    emptyEl.hidden = !noMatches;
+    bar.hidden = noMatches;
+    stage.hidden = noMatches;
+    actions.hidden = noMatches;
+    if (noMatches) return;
     if (dir) leave(dir, exit);
 
+    renderAnkiCounters();
+
     const hadFocus = actions.contains(document.activeElement);
-    countEl.textContent = `${Math.min(i + 1, n)}/${n}`;
-    prevBtn.disabled = i === 0;
-    nextBtn.disabled = finished;
+    if (studyMode === "anki") {
+      const rem = Math.max(0, n - i);
+      countEl.textContent = finished ? "Selesai" : `${rem} tersisa`;
+      prevBtn.disabled = historyStack.length === 0;
+      nextBtn.disabled = finished || n <= 1;
+    } else {
+      countEl.textContent = `${Math.min(i + 1, n)}/${n}`;
+      prevBtn.disabled = i === 0;
+      nextBtn.disabled = finished;
+    }
+
     stage.dataset.left = finished ? 0 : Math.min(2, n - i - 1);
     cardEl.dataset.state = finished ? "done" : revealed ? "back" : "front";
 
@@ -521,7 +664,6 @@
       cardEl.dataset.type = "done";
       cardEl.innerHTML = doneHTML();
     } else {
-      const c = deck[i];
       cardEl.dataset.type = c.type;
       cardEl.innerHTML = cardHTML(c);
       const T = CARD_TYPES[c.type] || CARD_TYPES.basic;
@@ -531,21 +673,21 @@
         fadeTargetMask(cardEl);
       }
     }
+
     if (dir) {
       cardEl.classList.remove("enter");
       arrive(dir);
     } else if (enter) {
       cardEl.classList.remove("enter");
-      void cardEl.offsetWidth; // restart the entrance
+      void cardEl.offsetWidth;
       cardEl.classList.add("enter");
     }
 
-    const html = actionsHTML(finished);
+    const html = actionsHTML(finished, c);
     if (html !== actions._html) {
       actions._html = html;
       actions.innerHTML = html;
       actions.dataset.n = actions.children.length;
-      // Hanya tombolnya yang memudar: di ponsel wadahnya menempel dengan latar sendiri.
       if (!reduceMotion.matches) {
         [...actions.children].forEach(b => b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: EASE }));
       }
@@ -568,7 +710,7 @@
   let lbOpen = false;
 
   function openLightbox() {
-    const c = deck[i];
+    const c = currentCard;
     if (!c || c.type !== "occlusion") return;
     lbOpen = true;
     lb.hidden = false;
@@ -586,8 +728,8 @@
   }
 
   function renderLightbox() {
-    const c = deck[i];
-    if (!c || c.type !== "occlusion" || view !== "kartu" || section.hidden) {
+    const c = currentCard;
+    if (!c || c.type !== "occlusion" || section.hidden) {
       closeLightbox();
       return;
     }
@@ -600,7 +742,7 @@
       <div class="occ-lb-bar">
         <span class="fcard-group">${esc(c.group)}${c.slide && c.slide !== "—" ? ` · Slide ${esc(c.slide)}` : ""}</span>
         <span class="occ-lb-meta">
-          <span class="deck-count">${i + 1}/${deck.length}</span>
+          <span class="deck-count">${studyMode === "anki" ? `${Math.max(0, deck.length - i)} tersisa` : `${i + 1}/${deck.length}`}</span>
           <button type="button" class="icon-btn" data-lb-close aria-label="Tutup layar penuh">${ICON_CLOSE}</button>
         </span>
       </div>
@@ -611,10 +753,7 @@
             <p class="fcard-text">${esc(c.text || c.name)}</p>
             ${hasOthers ? `<button type="button" class="text-btn" data-occ-toggle aria-pressed="false">Buka penutup lain</button>` : ""}
           </div>
-          <div class="deck-actions" data-n="2">
-            <button type="button" class="btn" data-act="ragu">Masih ragu</button>
-            <button type="button" class="btn primary" data-act="kuasai">Sudah kuasai</button>
-          </div>`
+          <div class="deck-actions" data-n="4">${ratingButtonsHTML(c)}</div>`
           : `<div class="deck-actions" data-n="1"><button type="button" class="btn primary" data-act="show">Tampilkan jawaban</button></div>`}
       </div>`;
     attachZoomPan(lb.querySelector(".occ-lb-body"));
@@ -636,48 +775,116 @@
   lb.addEventListener("click", e => {
     const body = lb.querySelector(".occ-lb-body");
     if (body && body._justZoomed && Date.now() - body._justZoomed < 320) return;
+    const rateBtn = e.target.closest("[data-rate]");
+    if (rateBtn) { rate(Number(rateBtn.dataset.rate)); return; }
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "show") { reveal(); return; }
-    if (act === "kuasai" || act === "ragu") { answer(act); return; }
     if (e.target === lb || e.target.classList.contains("occ-lb-body")) { closeLightbox(); return; }
     if (!revealed && e.target.closest(".occ-stage")) reveal();
   });
 
   /* ---------- aksi ---------- */
   function reveal() {
-    if (revealed || i >= deck.length) return;
+    if (revealed || !currentCard) return;
     revealed = true;
     paint({ reveal: true });
   }
 
-  function answer(kind) {
-    const c = deck[i];
+  function rate(ratingVal) {
+    const c = currentCard;
     if (!c) return;
-    if (kind === "kuasai") { done.add(c.id); run.kuasai++; }
-    else { done.delete(c.id); run.ragu.push(c.id); }
-    save();
-    updateProgress();
-    i++;
-    revealed = false;
-    paint({ dir: 1, exit: kind === "kuasai" ? "right" : "left" });
+    const nowMs = Date.now();
+    const durationMs = nowMs - cardShownAt;
+    const rawPrev = getCardProgress(c);
+    const { prev, next } = window.SRS.review(rawPrev, ratingVal, nowMs);
+
+    run.total++;
+    if (ratingVal === 1) run.again++;
+    else if (ratingVal === 2) run.hard++;
+    else if (ratingVal === 3) run.good++;
+    else run.easy++;
+
+    window.Tracker.recordReview({
+      sessionId: S.id,
+      cardId: c.id,
+      cardType: c.type,
+      rating: ratingVal,
+      prev,
+      next,
+      durationMs
+    });
+
+    const exitDir = ratingVal >= 3 ? "right" : "left";
+
+    if (studyMode === "anki") {
+      historyStack.push(c);
+      if (historyStack.length > 30) historyStack.shift();
+      // Bangun ulang antrean Anki; hindari menampilkan kartu yang baru saja dijawab langsung berturut-turut jika ada kartu lain.
+      const res = buildAnkiQueue(pool, nowMs);
+      lastAnkiMeta = res;
+      let nextQueue = res.queue;
+      if (nextQueue.length > 1 && nextQueue[0].id === c.id) {
+        nextQueue = [...nextQueue.slice(1), nextQueue[0]];
+      }
+      deck = nextQueue;
+      i = 0;
+      revealed = false;
+      cardShownAt = Date.now();
+      paint({ dir: 1, exit: exitDir });
+    } else {
+      lastAnkiMeta = buildAnkiQueue(pool, nowMs);
+      i++;
+      revealed = false;
+      cardShownAt = Date.now();
+      paint({ dir: 1, exit: exitDir });
+    }
   }
 
   function go(step) {
+    if (studyMode === "anki") {
+      if (step < 0) {
+        if (!historyStack.length) return;
+        const prevCard = historyStack.pop();
+        deck = [prevCard, ...deck.filter(c => c.id !== prevCard.id)];
+        i = 0;
+        revealed = false;
+        cardShownAt = Date.now();
+        paint({ dir: -1 });
+      } else if (step > 0 && deck.length > 1) {
+        const skipped = deck.shift();
+        deck.push(skipped);
+        i = 0;
+        revealed = false;
+        cardShownAt = Date.now();
+        paint({ dir: 1, exit: "left" });
+      }
+      return;
+    }
     const next = i + step;
     if (next < 0 || next > deck.length) return;
     i = next;
     revealed = false;
+    cardShownAt = Date.now();
     paint({ dir: step });
   }
 
   actions.addEventListener("click", e => {
+    const rateBtn = e.target.closest("[data-rate]");
+    if (rateBtn) { rate(Number(rateBtn.dataset.rate)); return; }
     const b = e.target.closest("[data-act]");
     if (!b) return;
     const a = b.dataset.act;
     if (a === "show") reveal();
-    else if (a === "kuasai" || a === "ragu") answer(a);
-    else if (a === "again") start(pool);
-    else if (a === "again-ragu") start(deck.filter(c => run.ragu.includes(c.id)));
+    else if (a === "again") rebuildQueue({ resetRun: true, enter: true });
+    else if (a === "cram") {
+      studyMode = "cram";
+      syncSourceUI();
+      rebuildQueue({ resetRun: true, enter: true });
+    } else if (a === "to-anki") {
+      studyMode = "anki";
+      syncSourceUI();
+      rebuildQueue({ resetRun: true, enter: true });
+    }
   });
 
   // Tap the card itself to reveal the answer.
@@ -685,7 +892,7 @@
     if (e.target.closest("button")) return;
     const viewer = cardEl.querySelector(".occ-viewer");
     if (viewer && viewer._justZoomed && Date.now() - viewer._justZoomed < 320) return;
-    if (window.getSelection && String(window.getSelection())) return; // user is selecting text
+    if (window.getSelection && String(window.getSelection())) return;
     reveal();
   });
 
@@ -694,6 +901,14 @@
     if (!b || b.dataset.mode === deckMode) return;
     deckMode = b.dataset.mode;
     start(buildPool());
+  });
+
+  studySwitch.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.study === studyMode) return;
+    studyMode = b.dataset.study;
+    syncSourceUI();
+    rebuildQueue({ resetRun: true, enter: true });
   });
 
   scopeBtn.addEventListener("click", () => {
@@ -715,20 +930,19 @@
   shuffleBtn.addEventListener("click", () => {
     shuffled = !shuffled;
     shuffleBtn.setAttribute("aria-pressed", shuffled);
-    start(pool);
+    rebuildQueue({ resetRun: false, enter: true });
   });
 
   document.addEventListener("keydown", e => {
     if (lbOpen && e.key === "Escape") { e.preventDefault(); closeLightbox(); return; }
-    if (view !== "kartu" || section.hidden || deck.length === 0) return;
+    if (section.hidden || pool.length === 0) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest?.("input, textarea, select, button, a, summary, [contenteditable]")) return;
-    const finished = i >= deck.length;
+    const finished = !currentCard;
     if ((e.key === " " || e.key === "Enter") && !revealed && !finished) { e.preventDefault(); reveal(); }
     else if (e.key === "ArrowRight") go(1);
     else if (e.key === "ArrowLeft") go(-1);
-    else if (revealed && e.key === "1") answer("ragu");
-    else if (revealed && e.key === "2") answer("kuasai");
+    else if (revealed && !finished && ["1", "2", "3", "4"].includes(e.key)) rate(Number(e.key));
     else if (revealed && (e.key === "g" || e.key === "G") && cardEl._toggleOthers) cardEl._toggleOthers();
     else if ((e.key === "f" || e.key === "F") && !finished) {
       if (lbOpen) closeLightbox();
@@ -736,9 +950,12 @@
     }
   });
 
-  // Called by refreshDeck() whenever the session, search or filter changes.
-  window.Flash = { update() { start(buildPool()); } };
+  window.Flash = {
+    update() {
+      pool = buildPool();
+      rebuildQueue({ resetRun: false, keepCurrent: true });
+    }
+  };
 
-  // Start the flashcard deck immediately on load.
   start(buildPool());
 })();

@@ -477,17 +477,19 @@ main { min-width: 0; min-height: 70vh; }
 
 .deck-actions { display: grid; gap: 8px; margin-top: 16px; }
 .deck-actions[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.deck-actions[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 @media (max-width: 899px) {
-  /* Keep the main action under the thumb, above the tab bar. */
   .deck-actions {
-    position: sticky; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
-    margin-top: 8px; padding: 12px 0 8px; background: var(--paper);
+    position: sticky; bottom: env(safe-area-inset-bottom);
+    margin-top: 8px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--paper);
   }
+  .to-top { bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 600px) {
   .fcard { min-height: 220px; padding: 20px; }
   .fcard-q { font-size: 24px; }
+  .deck-actions[data-n="4"] { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fcard.enter, .fcard-back.reveal { animation: none; }
@@ -501,7 +503,9 @@ main { min-width: 0; min-height: 70vh; }
 
 /* ---------- oklusi gambar (dalam mode kartu) ---------- */
 .deck-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
-.deck-source .view-switch { width: min(100%, 224px); margin: 0; }
+.deck-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.deck-source .view-switch { width: auto; min-width: 168px; margin: 0; }
+.deck-source .view-switch button { padding: 0 12px; }
 .deck-source .text-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .deck-topics { margin: 0 0 12px; }
 .chip-n { font: 12px var(--mono); font-variant-numeric: tabular-nums; opacity: .65; margin-left: 2px; }
@@ -545,3 +549,122 @@ main { min-width: 0; min-height: 70vh; }
 }
 .occ-lb-foot { max-width: 680px; width: 100%; margin: 0 auto; padding-top: 12px; border-top: 1px solid var(--rule); }
 .occ-lb-foot .deck-actions { position: static; margin-top: 8px; padding: 0; background: transparent; }
+
+/* ---------- autentikasi Google & pelacakan progres ---------- */
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.auth-slot { display: flex; align-items: center; }
+
+.btn-google {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600;
+  color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 8px;
+  cursor: pointer; white-space: nowrap;
+  transition: background-color .16s var(--ease), transform .16s var(--ease);
+}
+.btn-google:hover { background: var(--raised); }
+.btn-google:active { transform: scale(.98); }
+.btn-google.compact { padding: 0 12px; }
+.g-icon { width: 16px; height: 16px; flex: none; display: block; }
+
+.user-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 10px 0 6px;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 8px;
+  max-width: 240px;
+}
+.user-avatar {
+  width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none;
+  background: var(--accent-soft); color: var(--accent);
+}
+.user-initials { display: grid; place-content: center; font-size: 12px; font-weight: 700; }
+.user-meta { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.user-name { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.sync-badge { font-size: 10px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em; }
+.sync-badge.sync-synced { color: var(--st-terlihat); }
+.sync-badge.sync-syncing { color: var(--st-belum); }
+.sync-badge.sync-schema-missing, .sync-badge.sync-error { color: var(--st-sulit); }
+.user-out {
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-3);
+  background: transparent; border: 0; border-left: 1px solid var(--rule);
+  padding: 2px 0 2px 8px; margin-left: 2px; cursor: pointer;
+}
+.user-out:hover { color: var(--accent); }
+
+.auth-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px;
+  padding: 14px 16px; margin-bottom: 16px;
+  background: var(--card); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 12px;
+}
+.auth-banner-copy { flex: 1; min-width: 220px; }
+.auth-banner-copy strong { display: block; font-size: 15px; color: var(--ink); }
+.auth-banner-copy p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.auth-banner-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.auth-banner-actions .text-btn { margin-left: 0; font-weight: 500; color: var(--ink-2); }
+
+/* ---------- statistik tracking ---------- */
+.stats-strip {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  margin-bottom: 12px;
+}
+.stat-card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
+}
+.stat-label { font-size: 12px; color: var(--ink-3); }
+.stat-val { font-family: var(--serif); font-size: 22px; font-weight: 400; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* ---------- antrean & lencana Anki ---------- */
+.deck-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 1; min-width: 0; justify-content: center; }
+.deck-status .deck-count { min-width: auto; }
+.anki-counts { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.anki-counts .ac b { font-family: var(--mono); font-size: 13px; }
+.anki-counts .ac.is-new b { color: var(--st-belum); }
+.anki-counts .ac.is-learn b { color: var(--accent); }
+.anki-counts .ac.is-rev b { color: var(--st-terlihat); }
+
+.srs-pill { font-size: 11px; line-height: 20px; padding: 0 7px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.srs-new { background: var(--bg-belum); color: var(--st-belum); }
+.srs-learn, .srs-relearn { background: var(--accent-soft); color: var(--accent); }
+.srs-review { background: var(--bg-terlihat); color: var(--st-terlihat); }
+
+/* ---------- 4 tombol penilaian ala Anki ---------- */
+.btn.rate {
+  flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 6px;
+  line-height: 1.2; text-align: center;
+}
+.rate-top { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; }
+.rate-key {
+  display: inline-grid; place-content: center; width: 17px; height: 17px;
+  font: 600 11px var(--mono); border-radius: 4px; opacity: .65;
+  border: 1px solid currentColor;
+}
+.rate-hint { font: 11px var(--mono); font-variant-numeric: tabular-nums; opacity: .8; }
+
+.btn.rate-again { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 32%, transparent); color: var(--accent); }
+.btn.rate-again:hover { background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+
+.btn.rate-hard { background: var(--bg-sulit); border-color: color-mix(in srgb, var(--st-sulit) 32%, transparent); color: var(--st-sulit); }
+.btn.rate-hard:hover { background: color-mix(in srgb, var(--st-sulit) 20%, var(--card)); }
+
+.btn.rate-good { background: var(--bg-terlihat); border-color: color-mix(in srgb, var(--st-terlihat) 35%, transparent); color: var(--st-terlihat); }
+.btn.rate-good:hover { background: color-mix(in srgb, var(--st-terlihat) 22%, var(--card)); }
+
+.btn.rate-easy { background: var(--bg-belum); border-color: color-mix(in srgb, var(--st-belum) 35%, transparent); color: var(--st-belum); }
+.btn.rate-easy:hover { background: color-mix(in srgb, var(--st-belum) 22%, var(--card)); }
+
+.figures-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.figure.is-again b { color: var(--accent); }
+.figure.is-hard b { color: var(--st-sulit); }
+.figure.is-good b { color: var(--st-terlihat); }
+.figure.is-easy b { color: var(--st-belum); }
+
+@media (max-width: 600px) {
+  .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-val { font-size: 20px; }
+  .user-name { max-width: 64px; }
+  .rate-key { display: none; }
+  .btn.rate { min-height: 54px; padding: 6px 4px; }
+  .rate-top { font-size: 13px; }
+  .figures-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
