@@ -363,14 +363,24 @@
   });
   applyTheme(document.documentElement.getAttribute("data-theme"));
 
-  /* ---------- Auth UI ---------- */
+  /* ---------- Auth UI & Account Dropdown ---------- */
+  const ICON_STATS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>';
+  const ICON_LOGOUT = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>';
   let bannerDismissed = false;
   try { bannerDismissed = sessionStorage.getItem("peranatomian-auth-dismissed") === "1"; } catch (e) {}
+
+  function closeAccountMenu() {
+    const menu = $("#account-menu");
+    const trigger = $("[data-account-toggle]");
+    if (menu) menu.hidden = true;
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+  }
 
   function renderAuthUI(snap) {
     const slot = $("#auth-slot");
     const banner = $("#auth-banner");
     const user = snap && snap.user;
+    const wasOpen = Boolean($("#account-menu") && !$("#account-menu").hidden);
 
     if (user) {
       banner.hidden = true;
@@ -379,20 +389,44 @@
       const first = name.split(" ")[0];
       const avatar = meta.avatar_url || meta.picture || "";
       const st = snap.syncStatus || "local";
-      const stLabel = st === "synced" ? "Cloud" : st === "syncing" ? "Simpan" : st === "schema-missing" ? "Setup" : "Lokal";
+      const stLabel = st === "synced" ? "Tersinkron ke cloud" : st === "syncing" ? "Menyimpan…" : st === "schema-missing" ? "Setup DB" : "Mode lokal";
       slot.innerHTML = `
-        <div class="user-pill" title="${esc(user.email || name)} · ${esc(snap.syncMessage || stLabel)}">
+        <button type="button" class="account-btn signed-in" data-account-toggle aria-haspopup="menu" aria-expanded="${wasOpen}">
           ${avatar ? `<img class="user-avatar" src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span class="user-avatar user-initials">${esc(first.slice(0, 1).toUpperCase())}</span>`}
           <span class="user-name">${esc(first)}</span>
           <span class="sync-dot sync-${esc(st)}" aria-hidden="true"></span>
-          <button type="button" class="user-out" data-sign-out aria-label="Keluar">Keluar</button>
+        </button>
+        <div class="account-menu" id="account-menu" role="menu"${wasOpen ? "" : " hidden"}>
+          <div class="account-menu-head">
+            <span class="am-name">${esc(name)}</span>
+            ${user.email ? `<span class="am-email">${esc(user.email)}</span>` : ""}
+            <span class="am-sync"><span class="sync-dot sync-${esc(st)}"></span>${esc(snap.syncMessage || stLabel)}</span>
+          </div>
+          <button type="button" class="am-item" role="menuitem" data-open-stats>
+            ${ICON_STATS}
+            <span>Statistik</span>
+          </button>
+          <button type="button" class="am-item is-danger" role="menuitem" data-sign-out>
+            ${ICON_LOGOUT}
+            <span>Keluar</span>
+          </button>
         </div>`;
     } else {
       slot.innerHTML = `
-        <button type="button" class="account-btn" data-google-login>
+        <button type="button" class="account-btn" data-account-toggle aria-haspopup="menu" aria-expanded="${wasOpen}">
           ${ICON_GOOGLE}
           <span>Account</span>
-        </button>`;
+        </button>
+        <div class="account-menu" id="account-menu" role="menu"${wasOpen ? "" : " hidden"}>
+          <button type="button" class="am-item" role="menuitem" data-open-stats>
+            ${ICON_STATS}
+            <span>Statistik</span>
+          </button>
+          <button type="button" class="am-item" role="menuitem" data-google-login>
+            ${ICON_GOOGLE}
+            <span>Masuk dengan Google</span>
+          </button>
+        </div>`;
       banner.hidden = bannerDismissed;
     }
   }
@@ -405,8 +439,34 @@
   }
 
   document.addEventListener("click", e => {
-    if (e.target.closest("[data-google-login]")) window.Tracker?.signInWithGoogle();
-    else if (e.target.closest("[data-sign-out]")) window.Tracker?.signOut();
+    const toggle = e.target.closest("[data-account-toggle]");
+    if (toggle) {
+      e.stopPropagation();
+      const menu = $("#account-menu");
+      if (!menu) return;
+      const nextOpen = menu.hidden;
+      menu.hidden = !nextOpen;
+      toggle.setAttribute("aria-expanded", String(nextOpen));
+      return;
+    }
+    if (e.target.closest("[data-open-stats]")) {
+      closeAccountMenu();
+      window.StatsView?.open();
+      return;
+    }
+    if (e.target.closest("[data-google-login]")) {
+      closeAccountMenu();
+      window.Tracker?.signInWithGoogle();
+      return;
+    }
+    if (e.target.closest("[data-sign-out]")) {
+      closeAccountMenu();
+      window.Tracker?.signOut();
+      return;
+    }
+    if (!e.target.closest("#auth-slot")) {
+      closeAccountMenu();
+    }
   });
 
   $("#auth-banner-dismiss").addEventListener("click", () => {
@@ -415,15 +475,20 @@
     $("#auth-banner").hidden = true;
   });
 
-  /* ---------- Navigasi (Img A–E + tab kosong) ---------- */
+  /* ---------- Navigasi (Img A–E + Statistik + tab kosong) ---------- */
   const shell = $("#app-shell");
   let currentRoute = "home";
+  let lastNonStatsRoute = "home";
 
   function navigate(route) {
     if (currentRoute === "sim-quiz" && route !== "sim-quiz") {
       window.Simulasi?.stopTimer();
     }
+    if (route === "stats" && currentRoute !== "stats") {
+      lastNonStatsRoute = currentRoute === "sim-quiz" ? "sim-home" : currentRoute;
+    }
     closeLightbox();
+    closeAccountMenu();
     currentRoute = route;
     shell.dataset.route = route;
 
@@ -432,6 +497,7 @@
     $("#view-study").hidden = route !== "study";
     $("#view-sim-home").hidden = route !== "sim-home";
     $("#view-sim-quiz").hidden = route !== "sim-quiz";
+    $("#view-stats").hidden = route !== "stats";
     $("#view-empty").hidden = route !== "yokochi" && route !== "sinyal";
 
     // Topbar left groups
@@ -439,12 +505,13 @@
     $("#tb-study").hidden = route !== "study";
     $("#tb-page").hidden = route !== "sim-home" && route !== "yokochi" && route !== "sinyal";
     $("#tb-sim-quiz").hidden = route !== "sim-quiz";
+    $("#tb-stats").hidden = route !== "stats";
 
     // Topbar timer
     $("#sim-timer").hidden = route !== "sim-quiz";
 
     // Bottom bars
-    const isFocused = route === "study" || route === "sim-quiz";
+    const isFocused = route === "study" || route === "sim-quiz" || route === "stats";
     $("#bottom-nav").hidden = isFocused;
     $("#study-dock").hidden = route !== "study";
 
@@ -461,6 +528,8 @@
       $("#tb-page-title").textContent = "Simulasi";
       document.title = "Simulasi · Peranatomian";
       window.Simulasi?.renderHome();
+    } else if (route === "stats") {
+      document.title = "Statistik · Peranatomian";
     } else if (route === "yokochi") {
       $("#tb-page-title").textContent = "Yokochi";
       $("#empty-title").textContent = "Yokochi";
@@ -486,11 +555,12 @@
   });
 
   $("#study-back").addEventListener("click", () => navigate("home"));
+  $("#stats-back").addEventListener("click", () => navigate(lastNonStatsRoute || "home"));
 
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && lbOpen) {
-      e.preventDefault();
-      closeLightbox();
+    if (e.key === "Escape") {
+      if (lbOpen) { e.preventDefault(); closeLightbox(); }
+      else closeAccountMenu();
     }
   });
 
@@ -712,6 +782,7 @@
       updateStatsUI(snap);
       if (currentRoute === "home") renderDeckTree();
       if (reason === "sync" && currentRoute === "study") window.Study?.refresh();
+      if (currentRoute === "stats" && ["sync", "history", "auth", "review"].includes(reason)) window.StatsView?.refresh();
     });
     window.Tracker.init();
   }

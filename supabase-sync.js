@@ -295,10 +295,76 @@
     }
   }
 
+  let historyLoadedScope = "60d"; // "60d" | "1y" | "all"
+  let historyInFlight = null;
+
+  async function loadHistoryForStats(scope = "1y") {
+    if (!client || !currentUser) return reviewLogs.slice();
+    const wantAll = scope === "all";
+    if (historyLoadedScope === "all" || (!wantAll && historyLoadedScope === "1y")) {
+      return reviewLogs.slice();
+    }
+    if (historyInFlight) return historyInFlight;
+
+    historyInFlight = (async () => {
+      try {
+        const pageSize = 1000;
+        const maxRows = 10000;
+        const since = wantAll ? null : new Date(Date.now() - 366 * 24 * 60 * 60 * 1000).toISOString();
+        const fetched = [];
+        for (let offset = 0; offset < maxRows; offset += pageSize) {
+          let q = client
+            .from("review_logs")
+            .select("session_id, card_id, card_type, rating, state_before, state_after, interval_before, interval_after, ease_after, duration_ms, reviewed_at")
+            .order("reviewed_at", { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (since) q = q.gte("reviewed_at", since);
+          const { data, error } = await q;
+          if (error) {
+            if (!isSchemaMissingError(error)) console.warn("Gagal memuat riwayat statistik:", error.message);
+            break;
+          }
+          if (!Array.isArray(data) || data.length === 0) break;
+          fetched.push(...data);
+          if (data.length < pageSize) break;
+        }
+        if (fetched.length > 0) {
+          const seen = new Set(fetched.map(l => `${l.reviewed_at}|${l.session_id}|${l.card_id}`));
+          const merged = fetched.slice();
+          reviewLogs.forEach(l => {
+            const sig = `${l.reviewed_at}|${l.session_id}|${l.card_id}`;
+            if (!seen.has(sig)) merged.push(l);
+          });
+          merged.sort((a, b) => Date.parse(a.reviewed_at || 0) - Date.parse(b.reviewed_at || 0));
+          reviewLogs = merged;
+          historyLoadedScope = wantAll ? "all" : "1y";
+          emit("history");
+        } else {
+          historyLoadedScope = wantAll ? "all" : "1y";
+        }
+      } catch (err) {
+        console.warn("Error memuat riwayat statistik:", err);
+      } finally {
+        historyInFlight = null;
+      }
+      return reviewLogs.slice();
+    })();
+    return historyInFlight;
+  }
+
+  function getAllProgress() {
+    return Array.from(progressMap.values());
+  }
+
+  function getAllLogs() {
+    return reviewLogs.slice();
+  }
+
   async function signOut() {
     if (!client) return;
     await client.auth.signOut();
     currentUser = null;
+    historyLoadedScope = "60d";
     setStatus("local", "Mode lokal");
     emit("auth");
   }
@@ -342,10 +408,12 @@
       const changed = (nextUser && nextUser.id) !== (currentUser && currentUser.id);
       currentUser = nextUser;
       if (nextUser) {
+        if (changed) historyLoadedScope = "60d";
         if (changed || event === "SIGNED_IN" || event === "INITIAL_SESSION") {
           syncFromCloud(nextUser);
         }
       } else {
+        historyLoadedScope = "60d";
         setStatus("local", "Mode lokal");
       }
       emit("auth");
@@ -366,6 +434,9 @@
     subscribe,
     getSnapshot,
     getProgress,
+    getAllProgress,
+    getAllLogs,
+    loadHistoryForStats,
     getStats,
     recordReview,
     signInWithGoogle,

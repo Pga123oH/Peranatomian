@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23051230%22/%3E%3Ccircle cx=%2224%22 cy=%228%22 r=%223%22 fill=%22%23eb5324%22/%3E%3Ctext x=%2214%22 y=%2222%22 font-family=%22Georgia%22 font-size=%2216%22 fill=%22%23f6f7f9%22 text-anchor=%22middle%22%3EP%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <div class="app-shell" id="app-shell" data-route="home">
@@ -58,6 +58,15 @@
             </button>
             <span class="sim-counter mono" id="sim-counter" aria-live="polite">1/60</span>
             <span class="tb-sub" id="sim-kind-label"></span>
+          </div>
+
+          <!-- Statistik: Kembali + judul -->
+          <div class="tb-group" id="tb-stats" hidden>
+            <button type="button" class="icon-btn" id="stats-back" aria-label="Kembali">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="tb-wordmark">Statistik</span>
+            <span class="tb-sub" id="stats-loading" hidden>Memuat…</span>
           </div>
         </div>
 
@@ -210,6 +219,12 @@
           <p id="empty-desc">Bagian ini masih kosong dan akan ditambahkan berikutnya</p>
         </div>
       </section>
+
+      <!-- Statistik ala AnkiDroid -->
+      <section class="view view-stats" id="view-stats" hidden aria-label="Statistik belajar">
+        <div class="stats-controls" id="stats-controls"></div>
+        <div class="stats-grid" id="stats-root"></div>
+      </section>
     </main>
 
     <!-- IMG B: Dock penilaian 4 tombol Anki di bagian bawah -->
@@ -250,10 +265,11 @@
   <script src="data/oklusi2.js?v=4"></script>
   <script src="data/oklusi3.js?v=3"></script>
   <script src="srs.js?v=1"></script>
-  <script src="supabase-sync.js?v=1"></script>
+  <script src="supabase-sync.js?v=2"></script>
   <script src="ascii-bg.js?v=2"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
   <script src="flashcards.js?v=11"></script>
   <script src="simulasi.js?v=1"></script>
+  <script src="stats.js?v=1"></script>
 </body>
 </html>

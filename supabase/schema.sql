@@ -121,6 +121,9 @@ create table if not exists public.review_logs (
 create index if not exists review_logs_user_time_idx
   on public.review_logs (user_id, reviewed_at desc);
 
+create index if not exists review_logs_user_session_time_idx
+  on public.review_logs (user_id, session_id, reviewed_at desc);
+
 alter table public.review_logs enable row level security;
 
 drop policy if exists "review_logs_select_own" on public.review_logs;
