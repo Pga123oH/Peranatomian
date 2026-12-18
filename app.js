@@ -349,7 +349,7 @@
     const dark = theme === "dark";
     $("#theme").setAttribute("aria-pressed", dark);
     $("#theme").setAttribute("aria-label", dark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
-    $('meta[name="theme-color"]').content = dark ? "#161513" : "#f7f4ee";
+    $('meta[name="theme-color"]').content = dark ? "#051230" : "#f6f7f9";
     window.AsciiBg?.redraw();
   }
   $("#theme").addEventListener("click", () => {

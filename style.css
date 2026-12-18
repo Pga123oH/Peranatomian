@@ -1,28 +1,31 @@
-/* Peranatomian — warm anatomical atlas on examination-room paper.
+/* Peranatomian — Sanzo Wada Combination #155 (Jasper Red, Benzol Green, Deep Indigo).
    Crafted following unslop by Damir Sokolovsky (@heydamir, CC BY 4.0).
-   4px spacing grid · warm neutral ramp · single maroon accent · Instrument Sans / Newsreader / JetBrains Mono. */
+   4px spacing grid · Deep Indigo neutral ramp · Jasper Red accent · Benzol Green semantic · Instrument Sans / Newsreader / JetBrains Mono. */
 
 :root {
   color-scheme: light;
-  --paper: #f7f4ee;
-  --card: #fdfbf7;
-  --raised: #efe9df;
-  --ink: #1f1b16;
-  --ink-2: #5e554a;
-  --ink-3: #7b7266;
-  --rule: rgba(31, 27, 22, 0.09);
-  --rule-strong: rgba(31, 27, 22, 0.16);
-  --accent: #7d2a2a;
-  --accent-soft: #f2e4df;
+  --paper: #f6f7f9;
+  --card: #ffffff;
+  --raised: #ebedf2;
+  --ink: #051230;
+  --ink-2: #3b465e;
+  --ink-3: #5e687d;
+  --rule: rgba(5, 18, 48, 0.09);
+  --rule-strong: rgba(5, 18, 48, 0.18);
 
-  --c-new: #355c82;
-  --bg-new: #e3ecf4;
-  --c-learn: #7d2a2a;
-  --bg-learn: #f2e4df;
-  --c-hard: #7d570f;
-  --bg-hard: #f4e8cd;
-  --c-rev: #2c6840;
-  --bg-rev: #e1eee4;
+  --accent: #eb5324;
+  --accent-ink: #b83912;
+  --accent-soft: #fdece6;
+  --teal: #00978d;
+
+  --c-new: #163063;
+  --bg-new: #e6ebf4;
+  --c-learn: #b83912;
+  --bg-learn: #fdece6;
+  --c-hard: #8a5600;
+  --bg-hard: #fbf0d9;
+  --c-rev: #006b64;
+  --bg-rev: #e2f3f1;
 
   --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
@@ -36,25 +39,28 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #161513;
-  --card: #1c1a18;
-  --raised: #262421;
-  --ink: #efe9de;
-  --ink-2: #aaa398;
-  --ink-3: #8a847a;
-  --rule: rgba(239, 233, 222, 0.09);
-  --rule-strong: rgba(239, 233, 222, 0.16);
-  --accent: #e29a8e;
-  --accent-soft: #35221e;
+  --paper: #051230;
+  --card: #0c1f4a;
+  --raised: #142b5e;
+  --ink: #f1f3f7;
+  --ink-2: #adb6c8;
+  --ink-3: #7f8ca6;
+  --rule: rgba(241, 243, 247, 0.11);
+  --rule-strong: rgba(241, 243, 247, 0.20);
 
-  --c-new: #9ec0e0;
-  --bg-new: #1e2c39;
-  --c-learn: #e29a8e;
-  --bg-learn: #35221e;
-  --c-hard: #e2b862;
-  --bg-hard: #352a14;
-  --c-rev: #8cc99f;
-  --bg-rev: #1d2f24;
+  --accent: #eb5324;
+  --accent-ink: #f57a54;
+  --accent-soft: rgba(235, 83, 36, 0.18);
+  --teal: #00978d;
+
+  --c-new: #8fb1f0;
+  --bg-new: rgba(143, 177, 240, 0.16);
+  --c-learn: #f57a54;
+  --bg-learn: rgba(235, 83, 36, 0.18);
+  --c-hard: #f0be65;
+  --bg-hard: rgba(240, 190, 101, 0.16);
+  --c-rev: #2ec4b9;
+  --bg-rev: rgba(0, 151, 141, 0.20);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -237,7 +243,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .icon-btn:hover:not(:disabled) { background: var(--raised); color: var(--ink); }
 .icon-btn:active:not(:disabled) { transform: scale(0.97); }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
-.icon-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.icon-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
 .icon-btn.sm { width: 32px; height: 32px; }
 .icon-btn.xs { width: 32px; height: 32px; background: transparent; border-color: transparent; }
 .icon-btn.xs:hover { background: var(--raised); }
@@ -282,12 +288,12 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   border-radius: 12px;
   object-fit: cover;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .user-initials { display: grid; place-content: center; font-size: 11px; font-weight: 600; }
 .user-name { font-size: 13px; font-weight: 500; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--ink-3); flex: none; }
-.sync-dot.sync-synced { background: var(--c-rev); }
+.sync-dot.sync-synced { background: var(--teal); }
 .sync-dot.sync-syncing { background: var(--c-new); }
 .sync-dot.sync-schema-missing, .sync-dot.sync-error { background: var(--c-hard); }
 .user-out {
@@ -299,7 +305,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   padding: 2px 0 2px 6px;
   cursor: pointer;
 }
-.user-out:hover { color: var(--accent); }
+.user-out:hover { color: var(--accent-ink); }
 
 /* ---------- Main Scrollable Area ---------- */
 .main-area {
@@ -428,7 +434,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 .btn-sm:hover { background: var(--raised); }
 .btn-sm:active { transform: scale(0.97); }
-.btn-sm[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.btn-sm[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
 .btn-sm.btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn-sm.btn-primary:hover { opacity: 0.9; }
 .btn-sm.btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
@@ -579,7 +585,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   padding: 0 10px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-soft);
   border: 0;
   border-radius: 6px;
@@ -1191,7 +1197,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .nav-tab:hover { background: var(--raised); color: var(--ink); }
 .nav-tab[aria-current="page"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 .nav-tab[aria-current="page"]::before {

@@ -19,8 +19,9 @@
   let cols = 0;
   let rows = 0;
   let seeds = [];
-  let inkColor = "rgba(31, 27, 22, 0.085)";
-  let accentColor = "rgba(125, 42, 42, 0.14)";
+  let inkColor = "rgba(5, 18, 48, 0.08)";
+  let tealColor = "rgba(0, 151, 141, 0.18)";
+  let accentColor = "rgba(235, 83, 36, 0.17)";
   let active = true;
   let rafId = 0;
   let lastDraw = 0;
@@ -28,8 +29,9 @@
 
   function readColors() {
     const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    inkColor = dark ? "rgba(239, 233, 222, 0.08)" : "rgba(31, 27, 22, 0.085)";
-    accentColor = dark ? "rgba(226, 154, 142, 0.14)" : "rgba(125, 42, 42, 0.13)";
+    inkColor = dark ? "rgba(241, 243, 247, 0.09)" : "rgba(5, 18, 48, 0.08)";
+    tealColor = dark ? "rgba(0, 151, 141, 0.24)" : "rgba(0, 151, 141, 0.18)";
+    accentColor = dark ? "rgba(235, 83, 36, 0.22)" : "rgba(235, 83, 36, 0.17)";
   }
 
   function resize() {
@@ -84,7 +86,9 @@
         const idx = Math.min(CHARS.length - 1, Math.floor(d * CHARS.length) + flicker);
         const ch = CHARS[idx];
         if (!ch || ch === " ") continue;
-        ctx.fillStyle = d > 0.72 && seed > 0.55 ? accentColor : inkColor;
+        if (d > 0.74 && seed > 0.6) ctx.fillStyle = accentColor;
+        else if (d > 0.52 && seed > 0.45) ctx.fillStyle = tealColor;
+        else ctx.fillStyle = inkColor;
         ctx.fillText(ch, x * CELL + CELL * 0.5, py);
       }
     }
